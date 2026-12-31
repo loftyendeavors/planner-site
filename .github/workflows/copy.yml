@@ -1,0 +1,55 @@
+# Puts the live planner up at planner.farmerjosh.com as well. It looks for a new build a few times an hour, and copies it only when the
+# first address holds another one than live.txt names. The commit of live.txt also keeps GitHub from turning the timer off, as it does
+# in a public repository where nothing happens for 60 days.
+name: Copy the planner
+on:
+  schedule:
+    - cron: '7,22,37,52 * * * *'
+  workflow_dispatch:
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+concurrency:
+  group: copy
+  cancel-in-progress: false
+jobs:
+  copy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Is there a new build?
+        id: look
+        run: |
+          set -eu
+          there=$(curl -fsS --retry 3 "https://loftyendeavors.github.io/little-river-planner/deployed-commit.txt?at=$(date +%s)" | tr -d '[:space:]')
+          here=$(tr -d '[:space:]' < live.txt 2> /dev/null || true)
+          echo "first address: $there, here: ${here:-nothing yet}"
+          if [ "$there" != "$here" ] || [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then echo "go=true" >> "$GITHUB_OUTPUT"; fi
+      - name: Copy it, each file held to its hash
+        if: steps.look.outputs.go == 'true'
+        run: node copy.mjs "$RUNNER_TEMP/site"
+      - uses: actions/configure-pages@v5
+        if: steps.look.outputs.go == 'true'
+      - uses: actions/upload-pages-artifact@v3
+        if: steps.look.outputs.go == 'true'
+        with:
+          path: ${{ runner.temp }}/site
+      - uses: actions/deploy-pages@v4
+        if: steps.look.outputs.go == 'true'
+        id: deployment
+      - name: Note what is up
+        if: steps.look.outputs.go == 'true'
+        run: |
+          set -eu
+          cp "$RUNNER_TEMP/site/deployed-commit.txt" live.txt
+          if [ -z "$(git status --porcelain live.txt)" ]; then exit 0; fi
+          git config user.name 'github-actions[bot]'; git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add live.txt; git commit -qm "Up: $(cut -c1-8 live.txt)"; git push -q
