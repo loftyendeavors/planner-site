@@ -5,6 +5,8 @@ name: Copy the planner
 on:
   schedule:
     - cron: '7,22,37,52 * * * *'
+  push:            # a change to the copier is tried at once
+    paths: [copy.mjs, .github/workflows/copy.yml]
   workflow_dispatch:
 permissions:
   contents: write
