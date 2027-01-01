@@ -34,9 +34,11 @@ jobs:
           there=$(curl -fsS --retry 3 "https://loftyendeavors.github.io/little-river-planner/deployed-commit.txt?at=$(date +%s)" | tr -d '[:space:]')
           here=$(tr -d '[:space:]' < live.txt 2> /dev/null || true)
           echo "first address: $there, here: ${here:-nothing yet}"
-          if [ "$there" != "$here" ] || [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then echo "go=true" >> "$GITHUB_OUTPUT"; fi
+          if [ "$there" != "$here" ] || [ "$GITHUB_EVENT_NAME" != schedule ]; then echo "go=true" >> "$GITHUB_OUTPUT"; fi
       - name: Copy it, each file held to its hash
         if: steps.look.outputs.go == 'true'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
         run: node copy.mjs "$RUNNER_TEMP/site"
       - uses: actions/configure-pages@v5
         if: steps.look.outputs.go == 'true'
